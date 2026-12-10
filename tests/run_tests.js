@@ -364,7 +364,101 @@ async function runAllTests() {
       }
     });
 
-    console.log(`\n[SUCESSO] Todos os ${results.length} cenarios de teste (T01 a T12) passaram com exito!`);
+    // T13 - Cadastro publico nao pode criar perfil interno (403)
+    const resEscalacao = await request('POST', '/usuarios', {
+      nome: 'Tentativa de Escalacao de Privilegio',
+      email: `tentativa.admin.${Date.now()}@exemplo.com`,
+      senha: 'Senha@123',
+      perfil: 'ADMIN',
+      consentimentoLgpd: false
+    });
+    assert.strictEqual(resEscalacao.status, 403, 'T13 deve retornar 403');
+    assert.strictEqual(resEscalacao.body.error, 'PERMISSAO_INSUFICIENTE');
+
+    const resCadastroCliente = await request('POST', '/usuarios', {
+      nome: 'Cliente de Teste',
+      email: `cliente.teste.${Date.now()}@exemplo.com`,
+      senha: 'Senha@123',
+      consentimentoLgpd: true
+    });
+    assert.strictEqual(resCadastroCliente.status, 201, 'T13 deve permitir cadastro de CLIENTE');
+    assert.strictEqual(resCadastroCliente.body.perfil, 'CLIENTE');
+
+    results.push({
+      id: 'T13',
+      tipo: 'NEGATIVO',
+      cenario: 'Tentativa de cadastro publico com perfil ADMIN (escalacao de privilegio - 403) e cadastro de CLIENTE aceito (201)',
+      endpoint: 'POST /usuarios',
+      statusEsperado: 403,
+      statusObtido: resEscalacao.status,
+      resultado: 'PASSOU',
+      resumoResposta: {
+        erroEscalacao: resEscalacao.body.error,
+        perfilCriadoNoCadastroAberto: resCadastroCliente.body.perfil
+      }
+    });
+
+    // T14 - Cancelamento de pedido pago devolve estoque e pontos (consistencia)
+    const saldoAntesCancelamento = await request('GET', '/fidelidade/3', null, tokenCliente);
+    const saldoAntes = saldoAntesCancelamento.body.contaFidelidade.saldoPontos;
+
+    const resPedidoCancelavel = await request(
+      'POST',
+      '/pedidos',
+      { unidadeId: 1, canalPedido: 'APP', itens: [{ produtoId: 2, quantidade: 1 }], formaPagamento: 'PIX' },
+      tokenCliente
+    );
+    assert.strictEqual(resPedidoCancelavel.status, 201, 'T14 deve criar o pedido que sera cancelado');
+    const pedidoCancelavelId = resPedidoCancelavel.body.pedidoId;
+
+    const cardapioAntes = await request('GET', '/unidades/1/cardapio');
+    const estoqueAntes = cardapioAntes.body.cardapio.find(i => i.produtoId === 2).quantidadeDisponivel;
+
+    const resPagT14 = await request(
+      'POST',
+      '/pagamentos/mock',
+      { pedidoId: pedidoCancelavelId, metodo: 'PIX', simulacao: 'APROVADO' },
+      tokenCliente
+    );
+    assert.strictEqual(resPagT14.body.statusPedidoAtualizado, 'EM_PREPARO');
+
+    const resCancelamento = await request(
+      'PATCH',
+      `/pedidos/${pedidoCancelavelId}/status`,
+      { status: 'CANCELADO', motivo: 'Cliente desistiu apos o pagamento' },
+      tokenGerente
+    );
+    assert.strictEqual(resCancelamento.status, 200);
+    assert.strictEqual(resCancelamento.body.status, 'CANCELADO');
+
+    const cardapioDepois = await request('GET', '/unidades/1/cardapio');
+    const estoqueDepois = cardapioDepois.body.cardapio.find(i => i.produtoId === 2).quantidadeDisponivel;
+    assert.strictEqual(estoqueDepois, estoqueAntes + 1, 'T14 deve devolver a unidade reservada ao estoque');
+
+    const saldoDepoisCancelamento = await request('GET', '/fidelidade/3', null, tokenCliente);
+    assert.strictEqual(
+      saldoDepoisCancelamento.body.contaFidelidade.saldoPontos,
+      saldoAntes,
+      'T14 deve desfazer os pontos creditados no pedido cancelado'
+    );
+
+    results.push({
+      id: 'T14',
+      tipo: 'POSITIVO',
+      cenario: 'Cancelamento de pedido ja pago devolve estoque e desfaz os pontos de fidelidade',
+      endpoint: 'PATCH /pedidos/{id}/status + GET /unidades/1/cardapio + GET /fidelidade/3',
+      statusEsperado: 200,
+      statusObtido: resCancelamento.status,
+      resultado: 'PASSOU',
+      resumoResposta: {
+        estoqueAntes,
+        estoqueDepois,
+        saldoPontosAntes: saldoAntes,
+        saldoPontosDepois: saldoDepoisCancelamento.body.contaFidelidade.saldoPontos
+      }
+    });
+
+    console.log(`\n[SUCESSO] Todos os ${results.length} cenarios de teste (T01 a T14) passaram com exito!`);
     fs.writeFileSync(
       path.join(__dirname, 'evidencia_execucao_testes.json'),
       JSON.stringify({ executadosEm: new Date().toISOString(), totalCenarios: results.length, cenarios: results }, null, 2)

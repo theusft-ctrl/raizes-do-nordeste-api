@@ -63,7 +63,7 @@ class AuthService {
     };
   }
 
-  static cadastrarUsuario({ nome, email, senha, cpf, telefone, perfil = 'CLIENTE', consentimentoLgpd = false, ip }) {
+  static cadastrarUsuario({ nome, email, senha, cpf, telefone, perfil = 'CLIENTE', consentimentoLgpd = false, ip, solicitante = null }) {
     const details = [];
     if (!nome || String(nome).trim().length < 3) {
       details.push({ field: 'nome', issue: 'Nome deve ter no minimo 3 caracteres.' });
@@ -79,6 +79,17 @@ class AuthService {
     }
     if (details.length > 0) {
       throw new AppError(422, 'ERRO_VALIDACAO_CADASTRO', 'Dados de cadastro invalidos.', details);
+    }
+
+    // O cadastro aberto (/usuarios) cria apenas CLIENTE. Funcionario so entra
+    // pelo endpoint administrativo, com token de ADMIN, senao qualquer pessoa
+    // conseguiria se cadastrar como GERENTE ou ADMIN.
+    if (perfil !== 'CLIENTE' && (!solicitante || solicitante.perfil !== 'ADMIN')) {
+      throw new AppError(
+        403,
+        'PERMISSAO_INSUFICIENTE',
+        'Cadastro com perfil interno exige autenticacao de administrador.'
+      );
     }
 
     const emailFormatado = email.trim().toLowerCase();

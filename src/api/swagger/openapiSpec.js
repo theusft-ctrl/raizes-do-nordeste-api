@@ -96,9 +96,24 @@ const openapiSpec = {
     '/usuarios': {
       post: {
         tags: ['2. Usuários e LGPD (/usuarios)'],
-        summary: 'Cadastra novo usuário com registro explícito de consentimento LGPD',
+        summary: 'Cadastra novo cliente com registro explícito de consentimento LGPD (perfil sempre CLIENTE)',
         responses: {
           201: { description: 'Usuário cadastrado com sucesso' },
+          403: { description: 'Tentativa de cadastro com perfil interno (GERENTE, COZINHA, ADMIN)' },
+          409: { description: 'E-mail já cadastrado' },
+          422: { description: 'Erro de validação' }
+        }
+      }
+    },
+    '/usuarios/funcionarios': {
+      post: {
+        tags: ['2. Usuários e LGPD (/usuarios)'],
+        summary: 'Cadastra funcionário com perfil interno (somente ADMIN)',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          201: { description: 'Funcionário cadastrado com sucesso' },
+          401: { description: 'Não autenticado' },
+          403: { description: 'Sem permissão (exige perfil ADMIN)' },
           409: { description: 'E-mail já cadastrado' },
           422: { description: 'Erro de validação' }
         }

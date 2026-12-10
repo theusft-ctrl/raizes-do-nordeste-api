@@ -1,5 +1,4 @@
 const http = require('http');
-const url = require('url');
 const crypto = require('crypto');
 const JwtProvider = require('./infrastructure/security/JwtProvider');
 const AppError = require('./domain/errors/AppError');
@@ -9,6 +8,7 @@ const PedidoService = require('./application/services/PedidoService');
 const PagamentoMockService = require('./application/services/PagamentoMockService');
 const AuditoriaService = require('./application/services/AuditoriaService');
 const openapiSpec = require('./api/swagger/openapiSpec');
+const swaggerUi = require('./api/swagger/swaggerUi');
 
 function parseBody(req) {
   return new Promise((resolve, reject) => {
@@ -39,8 +39,17 @@ function sendJson(res, statusCode, data) {
   res.end(payload);
 }
 
+function parseRequestUrl(req) {
+  const base = `http://${req.headers.host || 'localhost'}`;
+  const parsed = new URL(req.url, base);
+  return {
+    pathname: parsed.pathname,
+    query: Object.fromEntries(parsed.searchParams.entries())
+  };
+}
+
 function sendError(res, req, err, requestId) {
-  const parsedUrl = url.parse(req.url, true);
+  const parsedUrl = parseRequestUrl(req);
   const statusCode = err instanceof AppError ? err.statusCode : 500;
   const errorCode = err instanceof AppError ? err.errorCode : 'ERRO_INTERNO_SERVIDOR';
   const message = err.message || 'Erro inesperado no servidor.';
@@ -78,62 +87,9 @@ function authenticate(req, allowedRoles = null) {
   return decoded;
 }
 
-function renderSwaggerHtml() {
-  return `<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8" />
-  <title>Swagger UI — API Rede Raízes do Nordeste</title>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; background: #f8fafc; color: #1e293b; }
-    header { background: #1e3a5f; color: #fff; padding: 20px 32px; display: flex; justify-content: space-between; align-items: center; border-bottom: 4px solid #d97706; }
-    header h1 { margin: 0; font-size: 20px; }
-    header span { background: #d97706; color: #fff; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: bold; }
-    .container { max-width: 1080px; margin: 24px auto; padding: 0 24px; }
-    .info-box { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px 20px; margin-bottom: 20px; }
-    .endpoint { background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; margin-bottom: 12px; overflow: hidden; }
-    .ep-header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #f1f5f9; }
-    .method { font-weight: 800; font-size: 12px; padding: 4px 10px; border-radius: 4px; color: #fff; min-width: 60px; text-align: center; }
-    .POST { background: #16a34a; }
-    .GET { background: #2563eb; }
-    .PATCH { background: #d97706; }
-    .path { font-family: monospace; font-size: 14px; font-weight: 700; color: #0f172a; }
-    .summary { font-size: 13px; color: #475569; margin-left: auto; }
-    .tag { font-size: 11px; font-weight: 700; color: #1e3a5f; background: #e0f2fe; padding: 2px 8px; border-radius: 4px; }
-  </style>
-</head>
-<body>
-  <header>
-    <div>
-      <h1>API Rede "Raízes do Nordeste" — OpenAPI 3.0.3 (Swagger)</h1>
-      <div style="font-size: 13px; color: #cbd5e1; margin-top: 4px;">Projeto Multidisciplinar UNINTER 2026 • Trilha Back-End • Matheus Vargas de Freitas (RU 5057317)</div>
-    </div>
-    <span>OAS 3.0.3 • /openapi.json</span>
-  </header>
-  <div class="container">
-    <div class="info-box">
-      <strong>Contrato Oficial da API RESTful:</strong> Todos os endpoints seguem padronização REST, autenticação Bearer JWT, controle de acesso por Roles (<code>CLIENTE</code>, <code>ATENDENTE</code>, <code>COZINHA</code>, <code>GERENTE</code>, <code>ADMIN</code>), suporte obrigatório a multicanalidade (<code>canalPedido</code>) e padrão único de erro JSON.
-    </div>
-    ${Object.entries(openapiSpec.paths).map(([p, methods]) =>
-      Object.entries(methods).map(([m, details]) => `
-        <div class="endpoint">
-          <div class="ep-header">
-            <span class="method ${m.toUpperCase()}">${m.toUpperCase()}</span>
-            <span class="path">${p}</span>
-            <span class="tag">${(details.tags && details.tags[0]) || 'API'}</span>
-            <span class="summary">${details.summary || ''}</span>
-          </div>
-        </div>
-      `).join('')
-    ).join('')}
-  </div>
-</body>
-</html>`;
-}
-
 const server = http.createServer(async (req, res) => {
   const requestId = `req-${crypto.randomBytes(4).toString('hex')}`;
-  const parsedUrl = url.parse(req.url, true);
+  const parsedUrl = parseRequestUrl(req);
   const pathname = parsedUrl.pathname.replace(/\/+$/, '') || '/';
   const method = req.method.toUpperCase();
   const ip = req.socket.remoteAddress || '127.0.0.1';
@@ -166,7 +122,10 @@ const server = http.createServer(async (req, res) => {
     }
     if (method === 'GET' && pathname === '/api-docs') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      return res.end(renderSwaggerHtml());
+      return res.end(swaggerUi.paginaHtml());
+    }
+    if (method === 'GET' && pathname.startsWith('/api-docs/')) {
+      return swaggerUi.servirAsset(pathname, res);
     }
 
     // 1. /auth/login
@@ -176,10 +135,18 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, result);
     }
 
-    // 2. /usuarios (Cadastro)
+    // 2. /usuarios (Cadastro) - cadastro aberto cria somente CLIENTE
     if (method === 'POST' && pathname === '/usuarios') {
       const body = await parseBody(req);
       const result = AuthService.cadastrarUsuario({ ...body, ip });
+      return sendJson(res, 201, result);
+    }
+
+    // 2a. /usuarios/funcionarios (somente ADMIN)
+    if (method === 'POST' && pathname === '/usuarios/funcionarios') {
+      const admin = authenticate(req, ['ADMIN']);
+      const body = await parseBody(req);
+      const result = AuthService.cadastrarUsuario({ ...body, solicitante: admin, ip });
       return sendJson(res, 201, result);
     }
 

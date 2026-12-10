@@ -2,6 +2,8 @@ node_modules/
 .env
 database/*.sqlite
 database/*.sqlite-journal
+database/*.sqlite-wal
+database/*.sqlite-shm
 coverage/
 *.log
 .DS_Store
