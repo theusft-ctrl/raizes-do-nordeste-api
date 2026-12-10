@@ -379,9 +379,9 @@ def classes():
 # 4. Sequencia
 # --------------------------------------------------------------------------
 def sequencia():
-    img, d = nova_imagem(1120, 940)
-    f = fonte('normal', 13)
-    f_t = fonte('negrito', 14)
+    img, d = nova_imagem(1120, 960)
+    f = fonte('normal', 15)
+    f_t = fonte('negrito', 15)
     centrar_texto(d, 560, 14, 'Sequencia - criar pedido e processar pagamento mock', fonte('negrito', 20))
 
     atores = [('Cliente', 90), ('API (app.js)', 280), ('PedidoService', 470),
@@ -389,7 +389,7 @@ def sequencia():
     for nome, x in atores:
         d.rectangle((x - 80, 58, x + 80, 98), outline='black', width=2, fill='#d9e2f3')
         centrar_texto(d, x, 66, nome, f_t)
-        d.line((x, 98, x, 900), fill='black', width=1)
+        d.line((x, 98, x, 920), fill='black', width=1)
 
     mensagens = [
         (0, 1, 130, 'POST /pedidos (JWT, canalPedido, itens)'),
