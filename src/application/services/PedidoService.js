@@ -99,79 +99,112 @@ class PedidoService {
       desconto = Number((subtotalPedido * 0.10).toFixed(2));
     }
 
+    let contaFidelidade = null;
     if (pedidoDomain.pontosResgatados > 0) {
       if (!cliente.consentimento_lgpd) {
         throw new AppError(409, 'FIDELIDADE_SEM_CONSENTIMENTO_LGPD', 'O resgate de pontos exige consentimento explicito da LGPD.');
       }
-      const contaFid = db.get('SELECT id, saldo_pontos FROM fidelidade_contas WHERE cliente_id = ?', [clienteId]);
-      if (!contaFid || contaFid.saldo_pontos < pedidoDomain.pontosResgatados) {
+      contaFidelidade = db.get('SELECT id, saldo_pontos FROM fidelidade_contas WHERE cliente_id = ?', [clienteId]);
+      if (!contaFidelidade || contaFidelidade.saldo_pontos < pedidoDomain.pontosResgatados) {
         throw new AppError(409, 'SALDO_PONTOS_INSUFICIENTE', 'Saldo de pontos insuficiente para resgate.');
       }
       const descontoFidelidade = Number(((pedidoDomain.pontosResgatados / 100) * 5.0).toFixed(2));
       desconto = Number((desconto + descontoFidelidade).toFixed(2));
-      db.run('UPDATE fidelidade_contas SET saldo_pontos = saldo_pontos - ? WHERE id = ?', [
-        pedidoDomain.pontosResgatados,
-        contaFid.id
-      ]);
     }
 
     const totalPedido = Math.max(0, Number((subtotalPedido - desconto).toFixed(2)));
     const codigoPedido = `RN-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`;
 
-    const insertPedido = db.run(
-      `INSERT INTO pedidos (
-        codigo_pedido, cliente_id, unidade_id, canal_pedido, status,
-        subtotal, desconto, total, forma_pagamento, cupom_promocional, pontos_resgatados, observacoes
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        codigoPedido,
-        clienteId,
-        pedidoDomain.unidadeId,
-        pedidoDomain.canalPedido,
-        StatusPedido.AGUARDANDO_PAGAMENTO,
-        subtotalPedido,
-        desconto,
-        totalPedido,
-        pedidoDomain.formaPagamento,
-        pedidoDomain.cupomPromocional,
-        pedidoDomain.pontosResgatados,
-        pedidoDomain.observacoes
-      ]
-    );
+    // Pedido, itens, reserva de estoque, resgate de pontos e auditoria rodam na
+    // mesma transacao. Se a reserva de um item falhar, nada fica gravado.
+    const pedidoId = db.transaction(() => {
+      for (const item of itensCalculados) {
+        const reserva = db.run(
+          `UPDATE estoques
+              SET quantidade_disponivel = quantidade_disponivel - ?, updated_at = datetime('now')
+            WHERE id = ? AND quantidade_disponivel >= ?`,
+          [item.quantidade, item.estoqueId, item.quantidade]
+        );
 
-    const pedidoId = insertPedido.lastID;
+        if (reserva.changes === 0) {
+          throw new AppError(
+            409,
+            'ESTOQUE_INSUFICIENTE',
+            'O saldo de estoque mudou por causa de outro pedido durante a reserva.',
+            [{ field: `itens[${item.produtoId}].quantidade`, issue: 'Saldo insuficiente no momento da reserva' }]
+          );
+        }
+      }
 
-    for (const item of itensCalculados) {
-      db.run(
-        `INSERT INTO itens_pedido (pedido_id, produto_id, nome_produto, quantidade, preco_unitario, subtotal)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [pedidoId, item.produtoId, item.nomeProduto, item.quantidade, item.precoUnitario, item.subtotal]
+      const insertPedido = db.run(
+        `INSERT INTO pedidos (
+          codigo_pedido, cliente_id, unidade_id, canal_pedido, status,
+          subtotal, desconto, total, forma_pagamento, cupom_promocional, pontos_resgatados, observacoes
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          codigoPedido,
+          clienteId,
+          pedidoDomain.unidadeId,
+          pedidoDomain.canalPedido,
+          StatusPedido.AGUARDANDO_PAGAMENTO,
+          subtotalPedido,
+          desconto,
+          totalPedido,
+          pedidoDomain.formaPagamento,
+          pedidoDomain.cupomPromocional,
+          pedidoDomain.pontosResgatados,
+          pedidoDomain.observacoes
+        ]
       );
-      db.run(
-        `UPDATE estoques SET quantidade_disponivel = quantidade_disponivel - ?, updated_at = datetime('now')
-         WHERE id = ?`,
-        [item.quantidade, item.estoqueId]
-      );
-      db.run(
-        `INSERT INTO movimentacoes_estoque (estoque_id, tipo, quantidade, motivo, usuario_id)
-         VALUES (?, 'RESERVA', ?, ?, ?)`,
-        [item.estoqueId, item.quantidade, `Reserva automatica do pedido #${pedidoId} (${pedidoDomain.canalPedido})`, usuarioLogado.sub]
-      );
-    }
 
-    AuditoriaService.registrar({
-      usuarioId: usuarioLogado.sub,
-      perfilUsuario: usuarioLogado.perfil,
-      acao: 'PEDIDO_CRIADO',
-      recurso: '/pedidos',
-      recursoId: pedidoId,
-      detalhes: {
-        codigoPedido,
-        unidadeId: pedidoDomain.unidadeId,
-        canalPedido: pedidoDomain.canalPedido,
-        total: totalPedido
-      },
-      ipOrigem: ip
+      const novoPedidoId = insertPedido.lastID;
+
+      for (const item of itensCalculados) {
+        db.run(
+          `INSERT INTO itens_pedido (pedido_id, produto_id, nome_produto, quantidade, preco_unitario, subtotal)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [novoPedidoId, item.produtoId, item.nomeProduto, item.quantidade, item.precoUnitario, item.subtotal]
+        );
+        db.run(
+          `INSERT INTO movimentacoes_estoque (estoque_id, tipo, quantidade, motivo, usuario_id)
+           VALUES (?, 'RESERVA', ?, ?, ?)`,
+          [item.estoqueId, item.quantidade, `Reserva automatica do pedido #${novoPedidoId} (${pedidoDomain.canalPedido})`, usuarioLogado.sub]
+        );
+      }
+
+      if (contaFidelidade) {
+        const resgate = db.run(
+          `UPDATE fidelidade_contas
+              SET saldo_pontos = saldo_pontos - ?, updated_at = datetime('now')
+            WHERE id = ? AND saldo_pontos >= ?`,
+          [pedidoDomain.pontosResgatados, contaFidelidade.id, pedidoDomain.pontosResgatados]
+        );
+        if (resgate.changes === 0) {
+          throw new AppError(409, 'SALDO_PONTOS_INSUFICIENTE', 'Saldo de pontos insuficiente para resgate.');
+        }
+        db.run(
+          `INSERT INTO fidelidade_historico (conta_id, pedido_id, tipo, pontos, descricao)
+           VALUES (?, ?, 'RESGATE', ?, ?)`,
+          [contaFidelidade.id, novoPedidoId, pedidoDomain.pontosResgatados, `Resgate aplicado no pedido ${codigoPedido}`]
+        );
+      }
+
+      AuditoriaService.registrar({
+        usuarioId: usuarioLogado.sub,
+        perfilUsuario: usuarioLogado.perfil,
+        acao: 'PEDIDO_CRIADO',
+        recurso: '/pedidos',
+        recursoId: novoPedidoId,
+        detalhes: {
+          codigoPedido,
+          unidadeId: pedidoDomain.unidadeId,
+          canalPedido: pedidoDomain.canalPedido,
+          total: totalPedido
+        },
+        ipOrigem: ip
+      });
+
+      return novoPedidoId;
     });
 
     return this.obterPedidoPorId(pedidoId, usuarioLogado);
@@ -295,40 +328,93 @@ class PedidoService {
       );
     }
 
-    if (novoStatus === StatusPedido.CANCELADO) {
-      const itens = db.all('SELECT produto_id, quantidade FROM itens_pedido WHERE pedido_id = ?', [pedidoId]);
-      for (const item of itens) {
-        const est = db.get('SELECT id FROM estoques WHERE unidade_id = ? AND produto_id = ?', [
-          pedido.unidade_id,
-          item.produto_id
-        ]);
-        if (est) {
-          db.run('UPDATE estoques SET quantidade_disponivel = quantidade_disponivel + ? WHERE id = ?', [
-            item.quantidade,
-            est.id
+    db.transaction(() => {
+      if (novoStatus === StatusPedido.CANCELADO) {
+        const itens = db.all('SELECT produto_id, quantidade FROM itens_pedido WHERE pedido_id = ?', [pedidoId]);
+        for (const item of itens) {
+          const est = db.get('SELECT id FROM estoques WHERE unidade_id = ? AND produto_id = ?', [
+            pedido.unidade_id,
+            item.produto_id
           ]);
-          db.run(
-            `INSERT INTO movimentacoes_estoque (estoque_id, tipo, quantidade, motivo, usuario_id)
-             VALUES (?, 'ESTORNO', ?, ?, ?)`,
-            [est.id, item.quantidade, `Estorno por cancelamento do pedido #${pedidoId}`, usuarioLogado.sub]
-          );
+          if (est) {
+            db.run(
+              `UPDATE estoques
+                  SET quantidade_disponivel = quantidade_disponivel + ?, updated_at = datetime('now')
+                WHERE id = ?`,
+              [item.quantidade, est.id]
+            );
+            db.run(
+              `INSERT INTO movimentacoes_estoque (estoque_id, tipo, quantidade, motivo, usuario_id)
+               VALUES (?, 'ESTORNO', ?, ?, ?)`,
+              [est.id, item.quantidade, `Estorno por cancelamento do pedido #${pedidoId}`, usuarioLogado.sub]
+            );
+          }
         }
+
+        // Devolve os pontos resgatados na compra e retira os pontos ganhos nela
+        this.estornarPontosDoPedido(pedidoId, `Estorno por cancelamento do pedido #${pedidoId}`);
+
+        db.run(`UPDATE pagamentos SET status = 'ESTORNADO' WHERE pedido_id = ? AND status = 'APROVADO'`, [pedidoId]);
       }
-    }
 
-    db.run(`UPDATE pedidos SET status = ?, updated_at = datetime('now') WHERE id = ?`, [novoStatus, pedidoId]);
+      db.run(`UPDATE pedidos SET status = ?, updated_at = datetime('now') WHERE id = ?`, [novoStatus, pedidoId]);
 
-    AuditoriaService.registrar({
-      usuarioId: usuarioLogado.sub,
-      perfilUsuario: usuarioLogado.perfil,
-      acao: 'PEDIDO_MUDANCA_STATUS',
-      recurso: `/pedidos/${pedidoId}/status`,
-      recursoId: pedidoId,
-      detalhes: { statusAnterior: pedido.status, novoStatus, motivo: motivo || 'Evolucao operacional do pedido' },
-      ipOrigem: ip
+      AuditoriaService.registrar({
+        usuarioId: usuarioLogado.sub,
+        perfilUsuario: usuarioLogado.perfil,
+        acao: 'PEDIDO_MUDANCA_STATUS',
+        recurso: `/pedidos/${pedidoId}/status`,
+        recursoId: pedidoId,
+        detalhes: { statusAnterior: pedido.status, novoStatus, motivo: motivo || 'Evolucao operacional do pedido' },
+        ipOrigem: ip
+      });
     });
 
     return this.obterPedidoPorId(pedidoId, usuarioLogado);
+  }
+
+  // Ajusta a conta de fidelidade quando um pedido ja pago e cancelado
+  static estornarPontosDoPedido(pedidoId, descricao) {
+    const pedido = db.get('SELECT id, cliente_id FROM pedidos WHERE id = ?', [pedidoId]);
+    if (!pedido) return null;
+
+    const conta = db.get('SELECT id, saldo_pontos FROM fidelidade_contas WHERE cliente_id = ?', [pedido.cliente_id]);
+    if (!conta) return null;
+
+    const acumulado = db.get(
+      `SELECT COALESCE(SUM(pontos), 0) AS total FROM fidelidade_historico
+        WHERE conta_id = ? AND pedido_id = ? AND tipo = 'ACUMULO'`,
+      [conta.id, pedidoId]
+    );
+    const resgatado = db.get(
+      `SELECT COALESCE(SUM(pontos), 0) AS total FROM fidelidade_historico
+        WHERE conta_id = ? AND pedido_id = ? AND tipo = 'RESGATE'`,
+      [conta.id, pedidoId]
+    );
+
+    let ajuste = Number(resgatado.total) - Number(acumulado.total);
+    if (ajuste === 0) return { ajuste: 0, saldo: conta.saldo_pontos };
+
+    // Se o cliente ja gastou os pontos creditados, o saldo para em zero em vez
+    // de ficar negativo (a coluna tem CHECK saldo_pontos >= 0)
+    if (conta.saldo_pontos + ajuste < 0) {
+      ajuste = -conta.saldo_pontos;
+    }
+
+    const novoSaldo = conta.saldo_pontos + ajuste;
+    const novaCategoria = novoSaldo >= 500 ? 'OURO' : novoSaldo >= 200 ? 'PRATA' : 'BRONZE';
+
+    db.run(
+      `UPDATE fidelidade_contas SET saldo_pontos = ?, categoria_cliente = ?, updated_at = datetime('now') WHERE id = ?`,
+      [novoSaldo, novaCategoria, conta.id]
+    );
+    db.run(
+      `INSERT INTO fidelidade_historico (conta_id, pedido_id, tipo, pontos, descricao)
+       VALUES (?, ?, 'ESTORNO', ?, ?)`,
+      [conta.id, pedidoId, ajuste, descricao]
+    );
+
+    return { ajuste, saldo: novoSaldo };
   }
 }
 

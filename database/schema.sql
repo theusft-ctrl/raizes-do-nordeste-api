@@ -121,7 +121,7 @@ CREATE TABLE IF NOT EXISTS fidelidade_historico (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     conta_id INTEGER NOT NULL,
     pedido_id INTEGER,
-    tipo TEXT NOT NULL CHECK (tipo IN ('ACUMULO', 'RESGATE', 'BONIFICACAO')),
+    tipo TEXT NOT NULL CHECK (tipo IN ('ACUMULO', 'RESGATE', 'BONIFICACAO', 'ESTORNO')),
     pontos INTEGER NOT NULL,
     descricao TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),

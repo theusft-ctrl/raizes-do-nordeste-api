@@ -54,72 +54,77 @@ class PagamentoMockService {
       processedAt: new Date().toISOString()
     };
 
-    const insertPag = db.run(
-      `INSERT INTO pagamentos (pedido_id, transacao_externa_id, provedor_mock, metodo, valor, status, mensagem_retorno, payload_resposta)
-       VALUES (?, ?, 'GATEWAY_NORDESTE_PAY_MOCK', ?, ?, ?, ?, ?)`,
-      [
-        pedidoId,
-        transacaoExternaId,
-        metodo,
-        pedido.total,
-        statusPagamento,
-        mensagemRetorno,
-        JSON.stringify(payloadGateway)
-      ]
-    );
+    // Pagamento, status do pedido, pontos e auditoria formam uma unica
+    // operacao: se algo falhar no meio, o pedido continua aguardando pagamento.
+    const resultado = db.transaction(() => {
+      const insertPag = db.run(
+        `INSERT INTO pagamentos (pedido_id, transacao_externa_id, provedor_mock, metodo, valor, status, mensagem_retorno, payload_resposta)
+         VALUES (?, ?, 'GATEWAY_NORDESTE_PAY_MOCK', ?, ?, ?, ?, ?)`,
+        [
+          pedidoId,
+          transacaoExternaId,
+          metodo,
+          pedido.total,
+          statusPagamento,
+          mensagemRetorno,
+          JSON.stringify(payloadGateway)
+        ]
+      );
 
-    db.run(`UPDATE pedidos SET status = ?, updated_at = datetime('now') WHERE id = ?`, [novoStatusPedido, pedidoId]);
+      db.run(`UPDATE pedidos SET status = ?, updated_at = datetime('now') WHERE id = ?`, [novoStatusPedido, pedidoId]);
 
-    let pontosCreditados = 0;
-    if (aprovado) {
-      // Se o cliente consentiu com a LGPD, acumula 1 ponto por real gasto
-      const cliente = db.get('SELECT id, consentimento_lgpd FROM usuarios WHERE id = ?', [pedido.cliente_id]);
-      if (cliente && cliente.consentimento_lgpd) {
-        let conta = db.get('SELECT id, saldo_pontos FROM fidelidade_contas WHERE cliente_id = ?', [pedido.cliente_id]);
-        if (!conta) {
-          const novaConta = db.run(
-            `INSERT INTO fidelidade_contas (cliente_id, saldo_pontos, categoria_cliente) VALUES (?, 0, 'BRONZE')`,
-            [pedido.cliente_id]
+      let pontos = 0;
+      if (aprovado) {
+        // So acumula pontos quem deu consentimento explicito para a finalidade
+        // de fidelizacao (LGPD, art. 8)
+        const cliente = db.get('SELECT id, consentimento_lgpd FROM usuarios WHERE id = ?', [pedido.cliente_id]);
+        if (cliente && cliente.consentimento_lgpd) {
+          let conta = db.get('SELECT id, saldo_pontos FROM fidelidade_contas WHERE cliente_id = ?', [pedido.cliente_id]);
+          if (!conta) {
+            const novaConta = db.run(
+              `INSERT INTO fidelidade_contas (cliente_id, saldo_pontos, categoria_cliente) VALUES (?, 0, 'BRONZE')`,
+              [pedido.cliente_id]
+            );
+            conta = { id: novaConta.lastID, saldo_pontos: 0 };
+          }
+          pontos = Math.floor(pedido.total);
+          const novoSaldo = conta.saldo_pontos + pontos;
+          const novaCategoria = novoSaldo >= 500 ? 'OURO' : novoSaldo >= 200 ? 'PRATA' : 'BRONZE';
+
+          db.run(
+            `UPDATE fidelidade_contas SET saldo_pontos = ?, categoria_cliente = ?, updated_at = datetime('now') WHERE id = ?`,
+            [novoSaldo, novaCategoria, conta.id]
           );
-          conta = { id: novaConta.lastID, saldo_pontos: 0 };
+          db.run(
+            `INSERT INTO fidelidade_historico (conta_id, pedido_id, tipo, pontos, descricao)
+             VALUES (?, ?, 'ACUMULO', ?, ?)`,
+            [conta.id, pedido.id, pontos, `Acumulo pelo pedido ${pedido.codigo_pedido} (${pedido.canal_pedido})`]
+          );
         }
-        pontosCreditados = Math.floor(pedido.total);
-        const novoSaldo = conta.saldo_pontos + pontosCreditados;
-        const novaCategoria = novoSaldo >= 500 ? 'OURO' : novoSaldo >= 200 ? 'PRATA' : 'BRONZE';
-
-        db.run(
-          `UPDATE fidelidade_contas SET saldo_pontos = ?, categoria_cliente = ?, updated_at = datetime('now') WHERE id = ?`,
-          [novoSaldo, novaCategoria, conta.id]
-        );
-        db.run(
-          `INSERT INTO fidelidade_historico (conta_id, pedido_id, tipo, pontos, descricao)
-           VALUES (?, ?, 'ACUMULO', ?, ?)`,
-          [conta.id, pedido.id, pontosCreditados, `Acumulo pelo pedido ${pedido.codigo_pedido} (${pedido.canal_pedido})`]
-        );
       }
-    } else {
-      // Em caso de recusa do pagamento, registra auditoria especifica de falha de integracao/pagamento
-    }
 
-    AuditoriaService.registrar({
-      usuarioId: usuarioLogado.sub,
-      perfilUsuario: usuarioLogado.perfil,
-      acao: aprovado ? 'PAGAMENTO_MOCK_APROVADO' : 'PAGAMENTO_MOCK_RECUSADO',
-      recurso: '/pagamentos/mock',
-      recursoId: insertPag.lastID,
-      detalhes: {
-        pedidoId,
-        transacaoExternaId,
-        valor: pedido.total,
-        statusPagamento,
-        novoStatusPedido,
-        pontosCreditados
-      },
-      ipOrigem: ip
+      AuditoriaService.registrar({
+        usuarioId: usuarioLogado.sub,
+        perfilUsuario: usuarioLogado.perfil,
+        acao: aprovado ? 'PAGAMENTO_MOCK_APROVADO' : 'PAGAMENTO_MOCK_RECUSADO',
+        recurso: '/pagamentos/mock',
+        recursoId: insertPag.lastID,
+        detalhes: {
+          pedidoId,
+          transacaoExternaId,
+          valor: pedido.total,
+          statusPagamento,
+          novoStatusPedido,
+          pontosCreditados: pontos
+        },
+        ipOrigem: ip
+      });
+
+      return { pagamentoId: insertPag.lastID, pontosCreditados: pontos };
     });
 
     return {
-      pagamentoId: insertPag.lastID,
+      pagamentoId: resultado.pagamentoId,
       pedidoId,
       codigoPedido: pedido.codigo_pedido,
       canalPedido: pedido.canal_pedido,
@@ -127,7 +132,7 @@ class PagamentoMockService {
       statusPagamento,
       statusPedidoAtualizado: novoStatusPedido,
       valor: pedido.total,
-      pontosFidelidadeCreditados: pontosCreditados,
+      pontosFidelidadeCreditados: resultado.pontosCreditados,
       mensagem: mensagemRetorno,
       gatewayPayload: payloadGateway
     };

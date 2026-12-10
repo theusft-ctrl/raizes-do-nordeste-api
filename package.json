@@ -24,6 +24,10 @@
   "author": "Matheus Vargas de Freitas (RU: 5057317)",
   "license": "MIT",
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.11.1",
+    "swagger-ui-dist": "^5.36.0"
   }
 }
