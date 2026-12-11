@@ -148,6 +148,17 @@ const openapiSpec = {
         }
       }
     },
+    '/produtos': {
+      get: {
+        tags: ['3. Unidades e Cardápio (/unidades)'],
+        summary: 'Lista o catálogo geral de produtos, com filtros opcionais por categoria e sazonalidade',
+        parameters: [
+          { name: 'categoria', in: 'query', required: false, schema: { type: 'string' }, example: 'COMBO' },
+          { name: 'sazonal', in: 'query', required: false, schema: { type: 'string' }, example: 'true' }
+        ],
+        responses: { 200: { description: 'Lista de produtos do catálogo' } }
+      }
+    },
     '/estoque/movimentacoes': {
       post: {
         tags: ['4. Estoque (/estoque)'],
