@@ -124,6 +124,10 @@ os 14 cenários. O resultado também é gravado em
 | GET | /fidelidade/{clienteId} | titular, GERENTE, ADMIN |
 | GET | /auditoria | GERENTE, ADMIN |
 
+As listagens `GET /produtos`, `GET /pedidos` e `GET /auditoria` aceitam `page` e `limit`
+(padrao 10, 10 e 20) e devolvem `page`, `limit`, `total` e `data`. `GET /pedidos` tambem
+aceita os filtros `canalPedido`, `status` e `unidadeId`.
+
 Todas as respostas de erro usam o mesmo formato:
 
 ```json

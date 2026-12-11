@@ -169,7 +169,8 @@ def casos_de_uso():
         elipse(d, 588, y, 292, 74, texto, f)
 
     boneco(d, 118, 330, 'Cliente', f_ator)
-    boneco(d, 118, 620, 'Gateway Mock', f_ator)
+    boneco(d, 118, 500, 'Atendente', f_ator)
+    boneco(d, 118, 660, 'Gateway Mock', f_ator)
     boneco(d, 1040, 140, 'Gerente', f_ator)
     boneco(d, 1040, 400, 'Admin', f_ator)
     boneco(d, 1040, 660, 'Cozinha', f_ator)
@@ -177,6 +178,9 @@ def casos_de_uso():
     # Cliente dispara os casos da coluna esquerda
     for _, y in esquerdos:
         seta(d, 158, 420, 278, y + 37)
+    # Atendente registra o pedido no balcao e consulta o status
+    seta(d, 158, 545, 278, 405)
+    seta(d, 158, 545, 278, 535)
     # Gateway externo participa apenas do pagamento
     seta(d, 158, 700, 278, 665)
     # Atores internos da coluna direita
