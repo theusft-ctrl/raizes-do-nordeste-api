@@ -93,7 +93,7 @@ class PedidoService {
       );
     }
 
-    // Calculo de descontos promocionais e programa de fidelidade
+    // desconto: cupom fixo (10% no SAOJOAO10) e 100 ponto = 5 real
     let desconto = 0;
     if (pedidoDomain.cupomPromocional === 'SAOJOAO10') {
       desconto = Number((subtotalPedido * 0.10).toFixed(2));
@@ -115,8 +115,8 @@ class PedidoService {
     const totalPedido = Math.max(0, Number((subtotalPedido - desconto).toFixed(2)));
     const codigoPedido = `RN-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`;
 
-    // Pedido, itens, reserva de estoque, resgate de pontos e auditoria rodam na
-    // mesma transacao. Se a reserva de um item falhar, nada fica gravado.
+    // pedido, itens, baixa de estoque, pontos e auditoria na mesma transacao.
+    // se a reserva de um item falhar o rollback leva tudo junto (foi o que resolveu o T09)
     const pedidoId = db.transaction(() => {
       for (const item of itensCalculados) {
         const reserva = db.run(
@@ -351,7 +351,7 @@ class PedidoService {
           }
         }
 
-        // Devolve os pontos resgatados na compra e retira os pontos ganhos nela
+        // desfaz o ponto: devolve o que foi resgatado e tira o que foi ganho
         this.estornarPontosDoPedido(pedidoId, `Estorno por cancelamento do pedido #${pedidoId}`);
 
         db.run(`UPDATE pagamentos SET status = 'ESTORNADO' WHERE pedido_id = ? AND status = 'APROVADO'`, [pedidoId]);
@@ -373,7 +373,7 @@ class PedidoService {
     return this.obterPedidoPorId(pedidoId, usuarioLogado);
   }
 
-  // Ajusta a conta de fidelidade quando um pedido ja pago e cancelado
+  // so e chamado no cancelamento de pedido que ja tinha sido pago
   static estornarPontosDoPedido(pedidoId, descricao) {
     const pedido = db.get('SELECT id, cliente_id FROM pedidos WHERE id = ?', [pedidoId]);
     if (!pedido) return null;
@@ -395,8 +395,8 @@ class PedidoService {
     let ajuste = Number(resgatado.total) - Number(acumulado.total);
     if (ajuste === 0) return { ajuste: 0, saldo: conta.saldo_pontos };
 
-    // Se o cliente ja gastou os pontos creditados, o saldo para em zero em vez
-    // de ficar negativo (a coluna tem CHECK saldo_pontos >= 0)
+    // o saldo nao pode ficar negativo (tem CHECK no schema, o banco recusaria).
+    // se o cliente ja gastou, para no zero mesmo
     if (conta.saldo_pontos + ajuste < 0) {
       ajuste = -conta.saldo_pontos;
     }

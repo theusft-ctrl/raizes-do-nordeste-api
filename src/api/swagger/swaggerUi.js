@@ -1,8 +1,8 @@
 const fs = require('fs');
 const path = require('path');
 
-// Os arquivos do Swagger UI vem do pacote swagger-ui-dist, instalado pelo npm.
-// Servir localmente evita depender de CDN na hora da avaliacao.
+// os arquivos do swagger-ui-dist vem do proprio npm. deixei local porque
+// na hora de apresentar a internet do predio sempre cai
 const DIST_DIR = path.dirname(require.resolve('swagger-ui-dist/package.json'));
 
 const MIME_TYPES = {
@@ -46,7 +46,7 @@ function servirAsset(pathname, res) {
   const nomeArquivo = decodeURIComponent(pathname.replace(/^\/api-docs\/?/, ''));
   const caminho = path.resolve(DIST_DIR, nomeArquivo);
 
-  // Evita que alguem peca ../../algum/arquivo pela URL
+  // se nao travar isso aqui da pra sair da pasta com ../../ e ler o projeto inteiro
   if (!caminho.startsWith(DIST_DIR) || !fs.existsSync(caminho) || fs.statSync(caminho).isDirectory()) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Arquivo do Swagger UI nao encontrado.');

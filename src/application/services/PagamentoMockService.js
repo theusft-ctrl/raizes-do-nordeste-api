@@ -54,8 +54,8 @@ class PagamentoMockService {
       processedAt: new Date().toISOString()
     };
 
-    // Pagamento, status do pedido, pontos e auditoria formam uma unica
-    // operacao: se algo falhar no meio, o pedido continua aguardando pagamento.
+    // pagamento, status, pontos e auditoria de uma vez so. se estourar no meio
+    // o rollback segura, senao sobra pedido pago pela metade
     const resultado = db.transaction(() => {
       const insertPag = db.run(
         `INSERT INTO pagamentos (pedido_id, transacao_externa_id, provedor_mock, metodo, valor, status, mensagem_retorno, payload_resposta)
@@ -75,8 +75,7 @@ class PagamentoMockService {
 
       let pontos = 0;
       if (aprovado) {
-        // So acumula pontos quem deu consentimento explicito para a finalidade
-        // de fidelizacao (LGPD, art. 8)
+        // LGPD art. 8: so pontua quem marcou o consentimento de fidelizacao
         const cliente = db.get('SELECT id, consentimento_lgpd FROM usuarios WHERE id = ?', [pedido.cliente_id]);
         if (cliente && cliente.consentimento_lgpd) {
           let conta = db.get('SELECT id, saldo_pontos FROM fidelidade_contas WHERE cliente_id = ?', [pedido.cliente_id]);

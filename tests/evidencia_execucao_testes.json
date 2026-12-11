@@ -1,5 +1,5 @@
 {
-  "executadosEm": "2026-12-11T00:49:29.334Z",
+  "executadosEm": "2026-12-11T16:25:58.264Z",
   "totalCenarios": 14,
   "cenarios": [
     {
@@ -33,9 +33,9 @@
         "error": "NAO_AUTENTICADO",
         "message": "Token de autenticacao JWT ausente ou malformado.",
         "details": [],
-        "timestamp": "2026-12-11T00:49:29.291Z",
+        "timestamp": "2026-12-11T16:25:58.221Z",
         "path": "/pedidos",
-        "requestId": "req-5b41cc12"
+        "requestId": "req-71fec788"
       }
     },
     {
@@ -50,9 +50,9 @@
         "error": "PERMISSAO_INSUFICIENTE",
         "message": "O perfil 'CLIENTE' nao possui permissao para acessar este recurso. Perfis exigidos: GERENTE, ADMIN.",
         "details": [],
-        "timestamp": "2026-12-11T00:49:29.291Z",
+        "timestamp": "2026-12-11T16:25:58.222Z",
         "path": "/estoque/movimentacoes",
-        "requestId": "req-4c0ac5c8"
+        "requestId": "req-044b398e"
       }
     },
     {
@@ -72,9 +72,9 @@
             "issue": "O campo canalPedido e obrigatorio (valores aceitos: APP, TOTEM, BALCAO, PICKUP, WEB)."
           }
         ],
-        "timestamp": "2026-12-11T00:49:29.292Z",
+        "timestamp": "2026-12-11T16:25:58.222Z",
         "path": "/pedidos",
-        "requestId": "req-aea5e5c2"
+        "requestId": "req-ed0bb1e4"
       }
     },
     {
@@ -94,9 +94,9 @@
             "issue": "A quantidade deve ser um numero inteiro maior que zero."
           }
         ],
-        "timestamp": "2026-12-11T00:49:29.293Z",
+        "timestamp": "2026-12-11T16:25:58.223Z",
         "path": "/pedidos",
-        "requestId": "req-10fac5eb"
+        "requestId": "req-21a922cb"
       }
     },
     {
@@ -122,7 +122,7 @@
       "resultado": "PASSOU",
       "resumoResposta": {
         "pedidoId": 1,
-        "codigoPedido": "RN-2026-169294",
+        "codigoPedido": "RN-2026-358225",
         "canalPedido": "TOTEM",
         "status": "AGUARDANDO_PAGAMENTO",
         "subtotal": 81.6,
@@ -147,9 +147,9 @@
             "issue": "Produto 9999 inexistente na unidade 1"
           }
         ],
-        "timestamp": "2026-12-11T00:49:29.296Z",
+        "timestamp": "2026-12-11T16:25:58.226Z",
         "path": "/pedidos",
-        "requestId": "req-4cb86aaf"
+        "requestId": "req-0ce5e920"
       }
     },
     {
@@ -169,9 +169,9 @@
             "issue": "Disponivel: 3"
           }
         ],
-        "timestamp": "2026-12-11T00:49:29.296Z",
+        "timestamp": "2026-12-11T16:25:58.226Z",
         "path": "/pedidos",
-        "requestId": "req-9382666c"
+        "requestId": "req-97e8ec2a"
       }
     },
     {
@@ -183,7 +183,7 @@
       "statusObtido": 200,
       "resultado": "PASSOU",
       "resumoResposta": {
-        "transacaoExternaId": "GW-MOCK-1796950169297-5452",
+        "transacaoExternaId": "GW-MOCK-1797006358227-7655",
         "statusPagamento": "RECUSADO",
         "statusPedidoAtualizado": "PAGAMENTO_RECUSADO",
         "mensagem": "Pagamento negado pelo emissor/gateway externo (Mock): saldo/limite insuficiente."
@@ -198,7 +198,7 @@
       "statusObtido": 200,
       "resultado": "PASSOU",
       "resumoResposta": {
-        "transacaoExternaId": "GW-MOCK-1796950169297-8435",
+        "transacaoExternaId": "GW-MOCK-1797006358227-2382",
         "statusFinalPedido": "ENTREGUE",
         "pontosFidelidadeCreditados": 73
       }

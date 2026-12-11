@@ -23,7 +23,7 @@ function abrirConexao() {
   return conexao;
 }
 
-// O driver nao aceita undefined: troca por null antes de enviar os parametros
+// o better-sqlite3 nao aceita undefined, entao vira null antes de mandar
 function normalizarParametros(params) {
   const lista = Array.isArray(params) ? params : [params];
   return lista.map(valor => (valor === undefined ? null : valor));
@@ -52,8 +52,8 @@ class SqliteConnection {
     return abrirConexao().prepare(sql).all(...normalizarParametros(params));
   }
 
-  // Executa o callback dentro de uma transacao. Se qualquer excecao subir,
-  // tudo o que foi gravado (estoque, pontos, pedido, auditoria) e desfeito.
+  // atalho pro transaction do driver. qualquer throw aqui dentro desfaz
+  // tudo que ja rodou (estoque, pontos, pedido, auditoria)
   static transaction(callback) {
     return abrirConexao().transaction(callback)();
   }

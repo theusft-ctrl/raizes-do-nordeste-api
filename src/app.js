@@ -104,7 +104,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
-    // Health & Root
+    // health check, so pra ver se subiu
     if (method === 'GET' && (pathname === '/' || pathname === '/health')) {
       return sendJson(res, 200, {
         status: 'UP',
@@ -116,7 +116,7 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    // OpenAPI JSON & Swagger UI
+    // swagger local e o json do contrato
     if (method === 'GET' && pathname === '/openapi.json') {
       return sendJson(res, 200, openapiSpec);
     }
@@ -128,21 +128,20 @@ const server = http.createServer(async (req, res) => {
       return swaggerUi.servirAsset(pathname, res);
     }
 
-    // 1. /auth/login
     if (method === 'POST' && pathname === '/auth/login') {
       const body = await parseBody(req);
       const result = AuthService.login({ ...body, ip });
       return sendJson(res, 200, result);
     }
 
-    // 2. /usuarios (Cadastro) - cadastro aberto cria somente CLIENTE
+    // cadastro publico. se mandar perfil != CLIENTE toma 403 (era o furo do T13)
     if (method === 'POST' && pathname === '/usuarios') {
       const body = await parseBody(req);
       const result = AuthService.cadastrarUsuario({ ...body, ip });
       return sendJson(res, 201, result);
     }
 
-    // 2a. /usuarios/funcionarios (somente ADMIN)
+    // funcionario entra aqui, e so com token de ADMIN
     if (method === 'POST' && pathname === '/usuarios/funcionarios') {
       const admin = authenticate(req, ['ADMIN']);
       const body = await parseBody(req);
@@ -150,7 +149,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 201, result);
     }
 
-    // 2b. /usuarios/:id/anonimizar (LGPD)
+    // LGPD: o titular pode pedir pra apagar os proprios dados
     const matchAnon = pathname.match(/^\/usuarios\/(\d+)\/anonimizar$/);
     if (method === 'POST' && matchAnon) {
       const user = authenticate(req);
@@ -162,13 +161,11 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, result);
     }
 
-    // 3. /unidades
     if (method === 'GET' && pathname === '/unidades') {
       const unidades = CatalogoEstoqueService.listarUnidades();
       return sendJson(res, 200, { data: unidades });
     }
 
-    // 3b. /unidades/:id/cardapio
     const matchCardapio = pathname.match(/^\/unidades\/(\d+)\/cardapio$/);
     if (method === 'GET' && matchCardapio) {
       const result = CatalogoEstoqueService.consultarCardapioUnidade(Number(matchCardapio[1]), {
@@ -177,13 +174,11 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, result);
     }
 
-    // 4. /produtos
     if (method === 'GET' && pathname === '/produtos') {
       const result = CatalogoEstoqueService.listarProdutos(parsedUrl.query);
       return sendJson(res, 200, result);
     }
 
-    // 5. /estoque/movimentacoes
     if (method === 'POST' && pathname === '/estoque/movimentacoes') {
       const user = authenticate(req, ['GERENTE', 'ADMIN']);
       const body = await parseBody(req);
@@ -191,7 +186,6 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, result);
     }
 
-    // 6. /pedidos (POST criar, GET listar com filtro ?canalPedido=)
     if (method === 'POST' && pathname === '/pedidos') {
       const user = authenticate(req, ['CLIENTE', 'ATENDENTE', 'GERENTE', 'ADMIN']);
       const body = await parseBody(req);
@@ -225,7 +219,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, result);
     }
 
-    // 7. /pagamentos/mock
+    // gateway falso, so pra demonstrar o fluxo
     if (method === 'POST' && pathname === '/pagamentos/mock') {
       const user = authenticate(req, ['CLIENTE', 'ATENDENTE', 'GERENTE', 'ADMIN']);
       const body = await parseBody(req);
@@ -233,7 +227,6 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, result);
     }
 
-    // 8. /fidelidade/:clienteId
     const matchFidelidade = pathname.match(/^\/fidelidade\/(\d+)$/);
     if (method === 'GET' && matchFidelidade) {
       const user = authenticate(req);
@@ -241,7 +234,6 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, result);
     }
 
-    // 9. /auditoria
     if (method === 'GET' && pathname === '/auditoria') {
       authenticate(req, ['GERENTE', 'ADMIN']);
       const result = AuditoriaService.listar(parsedUrl.query);

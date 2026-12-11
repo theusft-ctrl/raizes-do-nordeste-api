@@ -44,7 +44,7 @@ async function runAllTests() {
   const results = [];
 
   try {
-    // T01 - Login valido (Cliente) + Login Admin/Gerente
+    // T01 - login normal
     const resLoginCliente = await request('POST', '/auth/login', {
       email: 'maria.cliente@exemplo.com',
       senha: 'Cliente@123'
@@ -69,7 +69,7 @@ async function runAllTests() {
     });
     const tokenGerente = resLoginGerente.body.accessToken;
 
-    // T02 - Acesso sem token (401)
+    // T02 - sem token tem que dar 401
     const resSemToken = await request('GET', '/pedidos');
     assert.strictEqual(resSemToken.status, 401, 'T02 deve retornar 401');
     assert.strictEqual(resSemToken.body.error, 'NAO_AUTENTICADO');
@@ -84,7 +84,7 @@ async function runAllTests() {
       resumoResposta: resSemToken.body
     });
 
-    // T03 - Acesso com perfil sem permissao (403)
+    // T03 - cliente tentando mexer no estoque
     const resSemPermissao = await request(
       'POST',
       '/estoque/movimentacoes',
@@ -104,7 +104,7 @@ async function runAllTests() {
       resumoResposta: resSemPermissao.body
     });
 
-    // T04 - Validacao de dados: campo obrigatorio canalPedido ausente/invalido (422)
+    // T04 - pedido sem canalPedido
     const resSemCanal = await request(
       'POST',
       '/pedidos',
@@ -128,7 +128,7 @@ async function runAllTests() {
       resumoResposta: resSemCanal.body
     });
 
-    // T05 - Validacao de dados: quantidade negativa em item do pedido (422)
+    // T05 - quantidade negativa
     const resQtdNegativa = await request(
       'POST',
       '/pedidos',
@@ -152,7 +152,7 @@ async function runAllTests() {
       resumoResposta: resQtdNegativa.body
     });
 
-    // T06 - Consulta de cardapio regionalizado por unidade (200)
+    // T06 - cardapio da matriz
     const resCardapio = await request('GET', '/unidades/1/cardapio?apenasDisponiveis=true');
     assert.strictEqual(resCardapio.status, 200, 'T06 deve retornar 200');
     assert.ok(Array.isArray(resCardapio.body.cardapio) && resCardapio.body.cardapio.length > 0);
@@ -170,7 +170,7 @@ async function runAllTests() {
       }
     });
 
-    // T07 - Criacao de pedido valido no canal TOTEM com reserva automatica de estoque (201)
+    // T07 - pedido no totem, com cupom
     const resPedidoValido = await request(
       'POST',
       '/pedidos',
@@ -209,7 +209,7 @@ async function runAllTests() {
       }
     });
 
-    // T08 - Criacao de pedido com produto inexistente na unidade (404)
+    // T08 - produto que nao existe nessa unidade
     const resProdutoInexistente = await request(
       'POST',
       '/pedidos',
@@ -234,7 +234,7 @@ async function runAllTests() {
       resumoResposta: resProdutoInexistente.body
     });
 
-    // T09 - Criacao de pedido com estoque insuficiente na unidade (409)
+    // T09 - o do combo: 5 unidades com so 3 no estoque
     const resSemEstoque = await request(
       'POST',
       '/pedidos',
@@ -259,7 +259,7 @@ async function runAllTests() {
       resumoResposta: resSemEstoque.body
     });
 
-    // T10 - Pagamento Mock Recusado -> status PAGAMENTO_RECUSADO (200)
+    // T10 - pagamento recusado
     const resPagRecusado = await request(
       'POST',
       '/pagamentos/mock',
@@ -290,7 +290,7 @@ async function runAllTests() {
       }
     });
 
-    // T11 - Pagamento Mock Aprovado -> EM_PREPARO + Acumulo Fidelidade + Evolucao para PRONTO e ENTREGUE (200)
+    // T11 - pagou, ganhou ponto, virou PRONTO e ENTREGUE
     const resPagAprovado = await request(
       'POST',
       '/pagamentos/mock',
@@ -339,7 +339,7 @@ async function runAllTests() {
       }
     });
 
-    // T12 - Filtro por multicanalidade (?canalPedido=TOTEM) e Verificacao de Logs de Auditoria
+    // T12 - filtro por canal e auditoria
     const resFiltroCanal = await request('GET', '/pedidos?canalPedido=TOTEM&page=1&limit=10', null, tokenGerente);
     assert.strictEqual(resFiltroCanal.status, 200);
     assert.strictEqual(resFiltroCanal.body.data.length, 1);
@@ -364,7 +364,7 @@ async function runAllTests() {
       }
     });
 
-    // T13 - Cadastro publico nao pode criar perfil interno (403)
+    // T13 - tentando virar admin pelo cadastro
     const resEscalacao = await request('POST', '/usuarios', {
       nome: 'Tentativa de Escalacao de Privilegio',
       email: `tentativa.admin.${Date.now()}@exemplo.com`,
@@ -398,7 +398,7 @@ async function runAllTests() {
       }
     });
 
-    // T14 - Cancelamento de pedido pago devolve estoque e pontos (consistencia)
+    // T14 - cancelou pedido pago, tem que voltar estoque e ponto
     const saldoAntesCancelamento = await request('GET', '/fidelidade/3', null, tokenCliente);
     const saldoAntes = saldoAntesCancelamento.body.contaFidelidade.saldoPontos;
 

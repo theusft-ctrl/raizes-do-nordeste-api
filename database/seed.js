@@ -5,7 +5,7 @@ const runMigrations = require('./migrate');
 function runSeed() {
   runMigrations();
 
-  // Limpa tabelas na ordem correta para garantir idempotencia do seed
+  // limpa antes de semear, senao rodar duas vezes duplica tudo
   db.execScript(`
     DELETE FROM logs_auditoria;
     DELETE FROM fidelidade_historico;
@@ -21,7 +21,7 @@ function runSeed() {
     DELETE FROM sqlite_sequence;
   `);
 
-  // 1. Unidades da Franquia (Recife Matriz - Cozinha Completa; Olinda Express - Cozinha Reduzida; Fortaleza Aldeota - Cozinha Completa)
+  // unidades: Recife (cozinha completa), Olinda (reduzida), Fortaleza (completa)
   db.run(`INSERT INTO unidades (nome, cidade, estado, tipo_cozinha, ativa) VALUES (?, ?, ?, ?, 1)`, [
     'Unidade Matriz - Boa Viagem', 'Recife', 'PE', 'COMPLETA'
   ]);
@@ -32,7 +32,7 @@ function runSeed() {
     'Unidade Filial - Aldeota', 'Fortaleza', 'CE', 'COMPLETA'
   ]);
 
-  // 2. Usuarios (Perfis: ADMIN, GERENTE, COZINHA, ATENDENTE, CLIENTE)
+  // usuarios, um de cada perfil
   const usuariosSeed = [
     {
       nome: 'Dona Francisca (Fundadora / Matriz)',
@@ -94,7 +94,7 @@ function runSeed() {
     }
   }
 
-  // 3. Produtos Regionais
+  // produtos
   const produtosSeed = [
     {
       sku: 'RN-CUS-001',
@@ -151,15 +151,13 @@ function runSeed() {
     );
   }
 
-  // 4. Estoques por Unidade
-  // Unidade 1 (Recife - Cozinha Completa)
+  // estoque de cada unidade (o preco regional fica aqui)
   db.run(`INSERT INTO estoques (unidade_id, produto_id, quantidade_disponivel, estoque_minimo, preco_regional) VALUES (1, 1, 25, 5, 28.90)`);
   db.run(`INSERT INTO estoques (unidade_id, produto_id, quantidade_disponivel, estoque_minimo, preco_regional) VALUES (1, 2, 40, 10, 18.50)`);
   db.run(`INSERT INTO estoques (unidade_id, produto_id, quantidade_disponivel, estoque_minimo, preco_regional) VALUES (1, 3, 15, 5, 14.00)`);
   db.run(`INSERT INTO estoques (unidade_id, produto_id, quantidade_disponivel, estoque_minimo, preco_regional) VALUES (1, 4, 30, 8, 11.90)`);
   db.run(`INSERT INTO estoques (unidade_id, produto_id, quantidade_disponivel, estoque_minimo, preco_regional) VALUES (1, 5, 3, 5, 34.90)`);
 
-  // Unidade 2 (Olinda Express - Cozinha Reduzida)
   db.run(`INSERT INTO estoques (unidade_id, produto_id, quantidade_disponivel, estoque_minimo, preco_regional) VALUES (2, 2, 20, 5, 18.00)`);
   db.run(`INSERT INTO estoques (unidade_id, produto_id, quantidade_disponivel, estoque_minimo, preco_regional) VALUES (2, 3, 12, 4, 14.00)`);
   db.run(`INSERT INTO estoques (unidade_id, produto_id, quantidade_disponivel, estoque_minimo, preco_regional) VALUES (2, 4, 18, 5, 11.50)`);

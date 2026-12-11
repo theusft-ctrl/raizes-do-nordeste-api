@@ -81,9 +81,8 @@ class AuthService {
       throw new AppError(422, 'ERRO_VALIDACAO_CADASTRO', 'Dados de cadastro invalidos.', details);
     }
 
-    // O cadastro aberto (/usuarios) cria apenas CLIENTE. Funcionario so entra
-    // pelo endpoint administrativo, com token de ADMIN, senao qualquer pessoa
-    // conseguiria se cadastrar como GERENTE ou ADMIN.
+    // o cadastro aberto so cria CLIENTE. funcionario vem pelo endpoint de admin.
+    // antes disso o perfil vinha do body e qualquer um virava ADMIN (T13)
     if (perfil !== 'CLIENTE' && (!solicitante || solicitante.perfil !== 'ADMIN')) {
       throw new AppError(
         403,
