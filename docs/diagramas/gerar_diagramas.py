@@ -135,9 +135,7 @@ def caixa_classe(d, x, y, largura, nome, atributos, metodos, f_titulo, f_corpo):
     return y + altura
 
 
-# --------------------------------------------------------------------------
-# 1. Casos de uso
-# --------------------------------------------------------------------------
+# 1. casos de uso
 def casos_de_uso():
     img, d = nova_imagem(1150, 920)
     f = fonte('normal', 15)
@@ -175,15 +173,15 @@ def casos_de_uso():
     boneco(d, 1040, 400, 'Admin', f_ator)
     boneco(d, 1040, 660, 'Cozinha', f_ator)
 
-    # Cliente dispara os casos da coluna esquerda
+    # cliente usa tudo que ta na esquerda
     for _, y in esquerdos:
         seta(d, 158, 420, 278, y + 37)
-    # Atendente registra o pedido no balcao e consulta o status
+    # atendente so mexe em pedido e status
     seta(d, 158, 545, 278, 405)
     seta(d, 158, 545, 278, 535)
-    # Gateway externo participa apenas do pagamento
+    # gateway so aparece no pagamento
     seta(d, 158, 700, 278, 665)
-    # Atores internos da coluna direita
+    # gerente, admin e cozinha
     seta(d, 1000, 205, 880, 145)
     seta(d, 1000, 215, 880, 275)
     seta(d, 1000, 465, 880, 405)
@@ -197,9 +195,7 @@ def casos_de_uso():
     return 'casos_de_uso.png'
 
 
-# --------------------------------------------------------------------------
 # 2. DER
-# --------------------------------------------------------------------------
 def der():
     img, d = nova_imagem(980, 1170)
     f_t = fonte('negrito', 16)
@@ -240,28 +236,28 @@ def der():
                                                 'tipo (ACUMULO/RESGATE', '      /ESTORNO)',
                                                 'pontos', 'descricao'], 270)
 
-    # unidades 1:N estoques / estoques 1:N movimentacoes
+    # unidade -> estoque -> movimentacao
     rota(d, [(170, 236), (170, 274)], rotulo='1:N', rotulo_xy=(178, 245), f_rot=f_rot)
     rota(d, [(170, 461), (170, 499)], rotulo='1:N', rotulo_xy=(178, 470), f_rot=f_rot)
-    # produtos 1:N estoques (pela margem esquerda)
+    # produto -> estoque (dei a volta pela esquerda pra nao cruzar)
     rota(d, [(30, 843), (12, 843), (12, 380), (30, 380)], rotulo='1:N', rotulo_xy=(4, 600), f_rot=f_rot)
-    # usuarios 1:N pedidos / pedidos 1:N itens
+    # usuario -> pedido -> item
     rota(d, [(490, 299), (490, 337)], rotulo='1:N', rotulo_xy=(498, 305), f_rot=f_rot)
     rota(d, [(490, 608), (490, 646)], rotulo='1:N', rotulo_xy=(498, 612), f_rot=f_rot)
-    # usuarios 1:N logs (contorna a coluna do meio pela esquerda)
+    # usuario -> log (foi pela esquerda tambem)
     rota(d, [(350, 200), (322, 200), (322, 950), (350, 950)], rotulo='1:N', rotulo_xy=(300, 540), f_rot=f_rot)
-    # pedidos 1:N pagamentos
+    # pedido -> pagamento
     rota(d, [(630, 400), (646, 400), (646, 180), (690, 180)],
          rotulo='1:N', rotulo_xy=(648, 330), f_rot=f_rot)
-    # usuarios 1:1 fidelidade_contas
+    # usuario -> conta de fidelidade
     rota(d, [(630, 240), (662, 240), (662, 380), (690, 380)],
          rotulo='1:1', rotulo_xy=(632, 214), f_rot=f_rot)
-    # contas 1:N historico
+    # conta -> historico
     rota(d, [(700, 440), (700, 478)], rotulo='1:N', rotulo_xy=(708, 446), f_rot=f_rot)
-    # pedidos 1:N historico
+    # pedido -> historico (mesma tabela)
     rota(d, [(630, 560), (770, 560), (770, 478)],
          rotulo='1:N', rotulo_xy=(646, 566), f_rot=f_rot)
-    # itens_pedido N:1 produtos
+    # item -> produto
     rota(d, [(350, 760), (322, 760), (322, 900), (310, 900)],
          rotulo='N:1', rotulo_xy=(330, 920), f_rot=f_rot)
 
@@ -274,9 +270,7 @@ def der():
     return 'der_banco_dados.png'
 
 
-# --------------------------------------------------------------------------
-# 3. Diagrama de classes
-# --------------------------------------------------------------------------
+# 3. classes
 def classes():
     img, d = nova_imagem(1000, 900)
     f_t = fonte('negrito', 15)
@@ -355,20 +349,20 @@ def classes():
     def esq(n, dy=40): return (caixas[n][0], caixas[n][1] + dy)
     def dir_(n, dy=40): return (caixas[n][0] + caixas[n][2], caixas[n][1] + dy)
 
-    # Pedido 1..* ItemPedido
+    # um pedido tem varios itens
     rota(d, [(170, base('Pedido')), (170, topo('ItemPedido'))],
          rotulo='1 .. 1..*', rotulo_xy=(180, 300), f_rot=f_c)
-    # Pedido depende dos enums
+    # pedido usa os enums
     rota(d, [(20, 100), (6, 100), (6, 560), (20, 560)], dash=True)
     rota(d, [(20, 130), (14, 130), (14, 780), (20, 780)], dash=True)
-    # PedidoService usa Pedido
+    # servico chama o pedido pra validar
     rota(d, [(360, 262), (320, 220)], rotulo='valida', rotulo_xy=(322, 232), f_rot=f_c)
-    # servicos -> persistencia
+    # servico grava no banco
     rota(d, [(660, 110), (700, 240)], rotulo='persiste', rotulo_xy=(664, 200), f_rot=f_c)
     rota(d, [(660, 282), (700, 282)])
     rota(d, [(660, 722), (680, 722), (680, 330), (700, 330)], rotulo='persiste',
          rotulo_xy=(684, 700), f_rot=f_c)
-    # PedidoService grava auditoria
+    # e ainda registra auditoria
     rota(d, [(510, 222), (510, 190), (840, 190), (840, base('AuditoriaService'))],
          rotulo='registra', rotulo_xy=(560, 192), f_rot=f_c)
 
@@ -379,9 +373,7 @@ def classes():
     return 'diagrama_classes.png'
 
 
-# --------------------------------------------------------------------------
-# 4. Sequencia
-# --------------------------------------------------------------------------
+# 4. sequencia
 def sequencia():
     img, d = nova_imagem(1120, 960)
     f = fonte('normal', 15)
@@ -426,9 +418,7 @@ def sequencia():
     return 'sequencia_fluxo_critico.png'
 
 
-# --------------------------------------------------------------------------
-# 5. Camadas
-# --------------------------------------------------------------------------
+# 5. camadas
 def camadas():
     img, d = nova_imagem(1000, 700)
     f = fonte('normal', 15)
